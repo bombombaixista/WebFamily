@@ -1,51 +1,58 @@
-﻿using Microsoft.EntityFrameworkCore;
-using Kanban.Data;
+﻿using Kanban.Data;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.AspNetCore.Authentication.Cookies;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Configura o DbContext com MySQL
-builder.Services.AddDbContext<KanbanContext>(options =>
-    options.UseMySql(
-        builder.Configuration.GetConnectionString("DefaultConnection"),
-        ServerVersion.AutoDetect(builder.Configuration.GetConnectionString("DefaultConnection"))
-    )
-);
+// 👉 Configura HttpClient para consumir a API externa (WebFamilyHome)
+builder.Services.AddHttpClient("WebFamilyApi", client =>
+{
+    client.BaseAddress = new Uri("https://webfamilyhome-production.up.railway.app/api/");
+    client.Timeout = TimeSpan.FromSeconds(5);
+});
 
-// Adiciona suporte a controllers e views
-builder.Services.AddControllersWithViews();
-
-// 🔑 Configura autenticação por cookies
+// 👉 Configura autenticação por cookies
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>
     {
-        options.LoginPath = "/Login/Index";        // rota da tela de login
+        options.LoginPath = "/Login/Index";   // rota de login
+        options.LogoutPath = "/Login/Logout"; // rota de logout
         options.AccessDeniedPath = "/Login/Index"; // rota se acesso negado
     });
 
+// Adiciona suporte a controllers e views (MVC)
+builder.Services.AddControllersWithViews();
+
 var app = builder.Build();
 
-// Configurações de ambiente
+// Middlewares padrão
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Home/Error");
     app.UseHsts();
 }
 
-// Middlewares padrão
 app.UseHttpsRedirection();
 app.UseStaticFiles();
 app.UseRouting();
 
-// 🔑 Ativa autenticação e autorização
+// 🚀 Ativa autenticação e autorização
 app.UseAuthentication();
 app.UseAuthorization();
 
-// Rota padrão MVC → agora começa pelo Login
+// 🚀 Rota inicial → redireciona para a API WebFamilyHome
+app.MapGet("/", context =>
+{
+    context.Response.Redirect("https://webfamilyhome-production.up.railway.app/api/validate");
+    return Task.CompletedTask;
+});
+
+// Mantém suporte a MVC caso queira acessar controllers internos
 app.MapControllerRoute(
     name: "default",
-    pattern: "{controller=Login}/{action=Index}/{id?}"
+    pattern: "{controller=Home}/{action=Index}/{id?}"
 );
 
-// Inicia a aplicação
 app.Run();

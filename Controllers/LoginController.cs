@@ -2,18 +2,17 @@
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using System.Security.Claims;
-using Kanban.Data;
 using Kanban.Models;
 
 namespace Kanban.Controllers
 {
     public class LoginController : Controller
     {
-        private readonly KanbanContext _context;
+        private readonly IHttpClientFactory _httpClientFactory;
 
-        public LoginController(KanbanContext context)
+        public LoginController(IHttpClientFactory httpClientFactory)
         {
-            _context = context;
+            _httpClientFactory = httpClientFactory;
         }
 
         // GET: /Login
@@ -27,14 +26,18 @@ namespace Kanban.Controllers
         [HttpPost]
         public async Task<IActionResult> Index(string email, string senha)
         {
-            var usuario = _context.Usuarios
-                .FirstOrDefault(u => u.Email == email && u.SenhaHash == senha);
+            var client = _httpClientFactory.CreateClient("WebFamilyApi");
 
-            if (usuario != null)
+            // Exemplo: POST para endpoint de login da API
+            var response = await client.PostAsJsonAsync("login", new { email, senha });
+
+            if (response.IsSuccessStatusCode)
             {
+                var usuario = await response.Content.ReadFromJsonAsync<Usuario>();
+
                 var claims = new List<Claim>
                 {
-                    new Claim(ClaimTypes.Name, usuario.Username),
+                    new Claim(ClaimTypes.Name, usuario!.Username),
                     new Claim(ClaimTypes.Email, usuario.Email),
                     new Claim(ClaimTypes.Role, usuario.Role)
                 };
@@ -60,8 +63,10 @@ namespace Kanban.Controllers
 
         // POST: /Login/Cadastro
         [HttpPost]
-        public IActionResult Cadastro(string username, string email, string senha)
+        public async Task<IActionResult> Cadastro(string username, string email, string senha)
         {
+            var client = _httpClientFactory.CreateClient("WebFamilyApi");
+
             var novoUsuario = new Usuario
             {
                 Username = username,
@@ -71,10 +76,15 @@ namespace Kanban.Controllers
                 DataCriacao = DateTime.Now
             };
 
-            _context.Usuarios.Add(novoUsuario);
-            _context.SaveChanges();
+            var response = await client.PostAsJsonAsync("usuarios", novoUsuario);
 
-            return RedirectToAction("Index", "Login");
+            if (response.IsSuccessStatusCode)
+            {
+                return RedirectToAction("Index", "Login");
+            }
+
+            ViewBag.Erro = "Erro ao cadastrar usuário";
+            return View();
         }
 
         // GET: /Login/Logout
